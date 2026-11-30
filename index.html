@@ -175,6 +175,7 @@
     }
 
     :root {
+      color-scheme: dark;
       --stage: #14120b;
       --stage-elev: #1c1910;
       --stage-card: #18150d;
@@ -292,6 +293,7 @@
       height: 100vh;
       display: block;
       z-index: 0;
+      background: var(--stage);
       pointer-events: none;
       opacity: 0;
       transition: opacity 0.45s ease;
@@ -993,6 +995,9 @@
       height: 100%;
       min-height: 400px;
       border: 0;
+      background: #14120b;
+      opacity: 0;
+      transition: opacity 0.35s ease;
       filter: grayscale(25%) contrast(104%);
     }
     .info-panel {
@@ -1858,6 +1863,7 @@
               src="https://maps.google.com/maps?q=4.6486,-74.0575&z=15&hl=es&output=embed"
               loading="lazy"
               referrerpolicy="no-referrer-when-downgrade"
+              onload="this.style.opacity='1'"
               title="Mapa de ubicación del taller Helio &amp; Co en Chapinero Alto, Bogotá">
             </iframe>
           </div>
@@ -3174,33 +3180,30 @@
     }
 
     /* =========================================================================
-       8. LAZY STUDIO SNAPSHOT GENERATOR FOR SHOP CARDS (ISOLATED RENDERER)
+       8. LAZY STUDIO SNAPSHOT GENERATOR FOR SHOP CARDS (REUSES MAIN RENDERER)
        ========================================================================= */
-    function captureShopThumbnailsLazy(labelArtImg, objectSheetImg, metrics) {
+    function captureShopThumbnailsLazy(renderer, envTex, labelArtImg, objectSheetImg, metrics) {
       let generated = false;
       const runGenerate = () => {
         if (generated) return;
         generated = true;
 
-        const offCanvas = document.createElement('canvas');
-        offCanvas.width = 480;
-        offCanvas.height = 480;
-        const thumbRenderer = new THREE.WebGLRenderer({
-          canvas: offCanvas,
-          antialias: true,
-          powerPreference: 'default',
+        const size = 480;
+        const rt = new THREE.WebGLRenderTarget(size, size, {
+          type: THREE.UnsignedByteType,
+          depthBuffer: true,
         });
-        thumbRenderer.toneMapping = THREE.NoToneMapping;
-        thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
-        thumbRenderer.transmissionResolutionScale = 0.5;
-        thumbRenderer.setPixelRatio(1);
-        thumbRenderer.setSize(480, 480, false);
+        const pxBuf = new Uint8Array(size * size * 4);
+        const srgbLut = new Uint8ClampedArray(256);
+        for (let i = 0; i < 256; i++) {
+          const c = i / 255;
+          const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+          srgbLut[i] = Math.round(s * 255);
+        }
 
         const thumbScene = new THREE.Scene();
         thumbScene.background = new THREE.Color('#13110a');
-        const thumbPmrem = new THREE.PMREMGenerator(thumbRenderer);
-        const thumbEnv = thumbPmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        thumbScene.environment = thumbEnv;
+        thumbScene.environment = envTex;
 
         const dl = new THREE.DirectionalLight(0xffffff, 2.5);
         dl.position.set(-0.6, 1.0, 0.9);
@@ -3227,14 +3230,37 @@
           rig.labelMat.needsUpdate = true;
         };
 
+        const tmpCan = document.createElement('canvas');
+        tmpCan.width = size;
+        tmpCan.height = size;
+        const tmpCtx = tmpCan.getContext('2d');
+        const imgData = tmpCtx.createImageData(size, size);
+
         const renderFrameToUrl = (flavourName, withChilli = true) => {
-          thumbRenderer.render(thumbScene, cam);
+          const prevTarget = renderer.getRenderTarget();
+          renderer.setRenderTarget(rt);
+          renderer.render(thumbScene, cam);
+          renderer.readRenderTargetPixels(rt, 0, 0, size, size, pxBuf);
+          renderer.setRenderTarget(prevTarget);
+
+          const dst = imgData.data;
+          for (let y = 0; y < size; y++) {
+            const srcRow = (size - 1 - y) * size * 4;
+            const dstRow = y * size * 4;
+            for (let x = 0; x < size * 4; x += 4) {
+              dst[dstRow + x]     = srgbLut[pxBuf[srcRow + x]];
+              dst[dstRow + x + 1] = srgbLut[pxBuf[srcRow + x + 1]];
+              dst[dstRow + x + 2] = srgbLut[pxBuf[srcRow + x + 2]];
+              dst[dstRow + x + 3] = 255;
+            }
+          }
+          tmpCtx.putImageData(imgData, 0, 0);
 
           const out = document.createElement('canvas');
           out.width = 600;
           out.height = 600;
           const ctx = out.getContext('2d');
-          ctx.drawImage(offCanvas, 0, 0, 600, 600);
+          ctx.drawImage(tmpCan, 0, 0, 600, 600);
 
           const g = ctx.createRadialGradient(300, 290, 20, 300, 290, 300);
           if (flavourName === 'FLARE') {
@@ -3289,10 +3315,8 @@
         document.getElementById('shop-img-flare').src = flareUrl;
         document.getElementById('shop-img-duo').src = duoUrl;
 
-        // Refresh cart thumbnails if cart already has items
         if (Object.keys(cartState.items).length > 0) renderCart();
 
-        // Clean up temporary WebGL resources
         clonedMats.forEach((m) => m.dispose());
         rig.pivotGroup.traverse((ch) => {
           if (ch.isMesh) {
@@ -3302,9 +3326,7 @@
         });
         rig.labelAlphaSolar.dispose();
         rig.getLabelAlphaFlare().dispose();
-        thumbEnv.dispose();
-        thumbPmrem.dispose();
-        thumbRenderer.dispose();
+        rt.dispose();
       };
 
       const tiendaEl = document.getElementById('tienda');
@@ -3611,15 +3633,19 @@
         return { spec, mesh, phase: Math.random() * Math.PI * 2, cell };
       });
 
+      const darkStageTex = new THREE.DataTexture(new Uint8Array([20, 18, 11, 255]), 1, 1);
+      darkStageTex.colorSpace = THREE.SRGBColorSpace;
+      darkStageTex.needsUpdate = true;
+
       const secGeos = [0, 1, 2, 3].map(() => new THREE.PlaneGeometry(1, 1));
       const secMats = [
         null,
-        new THREE.MeshBasicMaterial({ color: COLORS.stage, depthWrite: true }),
-        new THREE.MeshBasicMaterial({ color: COLORS.stage, depthWrite: true }),
-        new THREE.MeshBasicMaterial({ color: COLORS.stage, depthWrite: true }),
+        new THREE.MeshBasicMaterial({ map: darkStageTex, color: 0xffffff, depthWrite: true }),
+        new THREE.MeshBasicMaterial({ map: darkStageTex, color: 0xffffff, depthWrite: true }),
+        new THREE.MeshBasicMaterial({ map: darkStageTex, color: 0xffffff, depthWrite: true }),
       ];
       const secMeshes = secGeos.map((g, i) => {
-        const m = new THREE.Mesh(g, secMats[i] || new THREE.MeshBasicMaterial());
+        const m = new THREE.Mesh(g, secMats[i] || new THREE.MeshBasicMaterial({ color: COLORS.stage }));
         scene.add(m);
         return m;
       });
@@ -3631,8 +3657,8 @@
       const rig = createBottleRig(labelArtImg, metrics);
       scene.add(rig.pivotGroup);
 
-      // Schedule lazy 3D shop card snapshots when user scrolls toward #tienda
-      captureShopThumbnailsLazy(labelArtImg, objectSheetImg, metrics);
+      // Schedule lazy 3D shop card snapshots reusing main renderer (zero second WebGL context)
+      captureShopThumbnailsLazy(renderer, envTex, labelArtImg, objectSheetImg, metrics);
 
       let camZ = 0;
       let kz = 1;
@@ -3681,28 +3707,34 @@
         rig.labelMat.needsUpdate = true;
       }
 
-      async function buildLowerSections() {
-        if (secMats[1].map && secMats[2].map && secMats[3].map) return;
+      let lowerBuildToken = 0;
+      async function buildLowerSections(forceRebuild = false) {
+        const token = ++lowerBuildToken;
+        const swapMatTex = (idx, newTex) => {
+          const old = secMats[idx].map;
+          secMats[idx].map = newTex;
+          secMats[idx].color.setHex(0xffffff);
+          secMats[idx].needsUpdate = true;
+          if (old && old !== darkStageTex) old.dispose();
+        };
+
         await yieldMain();
-        if (!secMats[1].map) {
-          secMats[1].map = drawSection1Texture(frame, metrics);
-          secMats[1].color.setHex(0xffffff);
-          secMats[1].needsUpdate = true;
+        if (token !== lowerBuildToken) return;
+        if (forceRebuild || secMats[1].map === darkStageTex) {
+          swapMatTex(1, drawSection1Texture(frame, metrics));
           if ((lenis ? lenis.animatedScroll : window.scrollY) > frame.vh * 0.2) needsRender = true;
         }
         await yieldMain();
-        if (!secMats[3].map) {
-          secMats[3].map = drawSection3Texture(frame, metrics);
-          secMats[3].color.setHex(0xffffff);
-          secMats[3].needsUpdate = true;
+        if (token !== lowerBuildToken) return;
+        if (forceRebuild || secMats[3].map === darkStageTex) {
+          swapMatTex(3, drawSection3Texture(frame, metrics));
           if ((lenis ? lenis.animatedScroll : window.scrollY) > frame.vh * 0.2) needsRender = true;
         }
         const imgTaco = await tacoPromise;
         await yieldMain();
-        if (!secMats[2].map && imgTaco) {
-          secMats[2].map = drawSection2Texture(frame, metrics, imgTaco);
-          secMats[2].color.setHex(0xffffff);
-          secMats[2].needsUpdate = true;
+        if (token !== lowerBuildToken) return;
+        if (imgTaco && (forceRebuild || secMats[2].map === darkStageTex)) {
+          swapMatTex(2, drawSection2Texture(frame, metrics, imgTaco));
           if ((lenis ? lenis.animatedScroll : window.scrollY) > frame.vh * 0.2) needsRender = true;
         }
       }
@@ -3744,15 +3776,6 @@
         );
         secMeshes[0].material = heroShader;
 
-        if (isResize) {
-          [1, 2, 3].forEach((idx) => {
-            if (secMats[idx].map) {
-              secMats[idx].map.dispose();
-              secMats[idx].map = null;
-            }
-          });
-        }
-
         secMeshes.forEach((m) => {
           m.scale.set(vw * kz, vh * kz, 1);
           m.position.z = -1100;
@@ -3761,7 +3784,7 @@
         layoutDom();
         applyDomFlavourImmediate(currentFlavourKey);
         needsRender = true;
-        buildLowerSections();
+        buildLowerSections(isResize);
       }
 
       await rebuildSceneForViewport(false);
