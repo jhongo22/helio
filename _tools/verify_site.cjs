@@ -91,6 +91,7 @@ async function run() {
     });
 
     await page.goto(url, { waitUntil: 'networkidle' });
+    await page.mouse.click(10, 10);
     await waitForVeilGone(page);
 
     report.checks.desktop = await page.evaluate(() => {

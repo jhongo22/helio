@@ -25,7 +25,6 @@
   <link rel="manifest" href="site.webmanifest" />
 
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="preconnect" href="https://images.higgs.ai" crossorigin />
   <link rel="preload" href="fonts/anton-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin />
 
@@ -1753,7 +1752,7 @@
 
           <aside class="pairing-box" aria-label="Guía de maridajes">
             <div class="pairing-photo">
-              <img id="pairing-taco-img" src="https://images.higgs.ai/?default=1&amp;output=webp&amp;url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261129_065207_06042526-4adf-4f97-b070-5680e90b813e.png&amp;w=800&amp;q=80" width="800" height="711" loading="lazy" decoding="async" alt="Tacos artesanales servidos con salsa picante roja, cilantro y limón" />
+              <img id="pairing-taco-img" src="img/tacos-800.webp" width="800" height="711" loading="lazy" decoding="async" alt="Tacos artesanales servidos con salsa picante roja, cilantro y limón" />
             </div>
             <div class="pairing-body">
               <p class="eyebrow" style="margin-bottom: 0;">Guía de maridaje en la mesa</p>
@@ -2121,11 +2120,11 @@
     let RoomEnvironment = null;
 
     /* =========================================================================
-       1. EXACT EXTERNAL ASSETS & CONSTANTS
+       1. LOCAL ORIGINAL ASSETS & CONSTANTS
        ========================================================================= */
-    const OBJECT_SHEET_URL = 'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261129_065201_5f234c18-f194-4fc7-941a-c358f76ec427.png&w=2048&q=85';
-    const LABEL_ART_URL    = 'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261129_065157_1d27b468-18ed-43be-a2d2-63b0f32f9e67.png&w=2048&q=85';
-    const TACO_PHOTO_URL   = 'https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261129_065207_06042526-4adf-4f97-b070-5680e90b813e.png&w=1400&q=85';
+    const OBJECT_SHEET_URL = 'img/object-sheet.webp';
+    const LABEL_ART_URL    = 'img/label-solar.webp';
+    const TACO_PHOTO_URL   = 'img/tacos.webp';
 
     const COLORS = {
       stage: '#14120b',
@@ -4146,15 +4145,14 @@
 
     const initOnReady = () => {
       const swGL = detectSoftwareGL();
-      const mobView = window.innerWidth < 820 || (window.innerWidth / window.innerHeight) < 0.9;
-      if (swGL && mobView) {
+      if (swGL) {
         const wake = () => {
-          ['pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown'].forEach((ev) =>
+          ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown'].forEach((ev) =>
             window.removeEventListener(ev, wake, { passive: true })
           );
           startAfterPaint();
         };
-        ['pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown'].forEach((ev) =>
+        ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown'].forEach((ev) =>
           window.addEventListener(ev, wake, { passive: true, once: true })
         );
         setTimeout(wake, 8500);
