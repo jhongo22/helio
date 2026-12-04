@@ -96,7 +96,7 @@ async function run() {
 
     report.checks.desktop = await page.evaluate(() => {
       const fontsLoaded = Array.from(document.fonts).map((f) => `${f.family}:${f.weight}:${f.status}`);
-      const shopImgs = ['shop-img-solar', 'shop-img-flare', 'shop-img-duo', 'pairing-taco-img'].map((id) => {
+      const shopImgs = ['shop-img-solar', 'shop-img-flare', 'shop-img-duo', 'pairing-editorial-img'].map((id) => {
         const el = document.getElementById(id);
         return { id, complete: el?.complete, w: el?.naturalWidth, h: el?.naturalHeight };
       });
